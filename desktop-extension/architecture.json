@@ -1,0 +1,132 @@
+{
+  "name": "流水线编程 - 桌面端扩展方案",
+  "version": "1.0.0",
+  "description": "基于现有Web架构的桌面端（Windows exe）扩展技术方案",
+  "architecture": {
+    "overview": "采用Electron + Tauri双方案评估策略，推荐Tauri作为主要技术栈",
+    "recommendedStack": {
+      "framework": "Tauri 2.x",
+      "frontend": "复用现有React应用",
+      "backend": "Rust (Tauri内置)",
+      "packaging": "Tauri Bundler -> .exe / .msi"
+    },
+    "alternativeStack": {
+      "framework": "Electron",
+      "frontend": "复用现有React应用",
+      "backend": "Node.js",
+      "packaging": "electron-builder -> .exe / .msi"
+    }
+  },
+  "extensionInterfaces": {
+    "coreModuleInterface": {
+      "path": "src/core/interfaces/IModule.js",
+      "description": "模块化接口定义，桌面端可直接继承IModule类扩展新功能",
+      "extensibility": "桌面端可通过实现IModule.process()方法注入自定义模块"
+    },
+    "pipelineContext": {
+      "path": "src/core/pipeline/PipelineContext.js",
+      "description": "管道上下文支持序列化，可传递给Rust后端进行持久化存储",
+      "serialization": "PipelineContext.getResults() 返回可序列化的JSON结构"
+    },
+    "aiService": {
+      "path": "src/services/AIServiceFactory.js",
+      "description": "AI服务工厂支持配置注入，桌面端可通过环境变量或本地密钥管理注入API Key",
+      "desktopExtension": "桌面端可通过Rust侧配置管理安全存储API密钥"
+    },
+    "logger": {
+      "path": "src/utils/logger.js",
+      "description": "日志系统支持监听器模式，桌面端可桥接到原生文件系统日志",
+      "desktopExtension": "通过Tauri IPC将日志写入本地文件系统"
+    }
+  },
+  "desktopSpecificFeatures": {
+    "localFileSystem": {
+      "description": "直接读写本地文件系统，支持项目直接创建到本地目录",
+      "implementation": "Tauri fs API / Electron dialog API"
+    },
+    "offlineCache": {
+      "description": "缓存AI响应结果，支持离线查看",
+      "implementation": "SQLite (Tauri plugin) / IndexedDB"
+    },
+    "systemTray": {
+      "description": "系统托盘快速启动",
+      "implementation": "Tauri tray API / Electron Tray"
+    },
+    "autoUpdate": {
+      "description": "自动检测和下载更新",
+      "implementation": "Tauri updater plugin / electron-updater"
+    },
+    "nativeNotifications": {
+      "description": "系统原生通知（流水线完成时通知用户）",
+      "implementation": "Tauri notification plugin / Electron Notification"
+    },
+    "secureKeyStorage": {
+      "description": "安全存储用户的API密钥",
+      "implementation": "Tauri stronghold plugin / electron-safe-storage"
+    },
+    "multiWindow": {
+      "description": "支持多窗口（代码编辑器、日志、设置等独立窗口）",
+      "implementation": "Tauri multiwebview / Electron BrowserWindow"
+    }
+  },
+  "dataFlowExtension": {
+    "webFlow": "User Input -> React UI -> usePipeline Hook -> PipelineEngine -> AIModules -> AI APIs",
+    "desktopFlow": "User Input -> React UI -> usePipeline Hook -> PipelineEngine -> AIModules -> (Tauri IPC) -> Rust Proxy -> AI APIs",
+    "advantage": "桌面端通过Rust层做请求代理，可实现请求队列管理、本地缓存、流量控制"
+  },
+  "projectStructure": {
+    "web": "现有 src/ 目录结构",
+    "desktopAdditions": {
+      "src-tauri/": "Tauri Rust后端源码",
+      "src-tauri/src/main.rs": "Tauri主入口",
+      "src-tauri/src/ipc/": "IPC通信处理模块",
+      "src-tauri/src/cache/": "本地缓存模块",
+      "src-tauri/src/secure/:": "安全密钥存储模块",
+      "src-tauri/src/file_manager/": "本地文件管理模块",
+      "electron-builder.yml": "Electron打包配置（备选）"
+    }
+  },
+  "deploymentStrategy": {
+    "webVersion": {
+      "build": "vite build -> dist/",
+      "deploy": "静态服务器 / CDN / Vercel / Netlify"
+    },
+    "desktopVersion": {
+      "build": "基于Tauri打包，前端复用vite build产物",
+      "output": "流水线编程 Setup.exe / 流水线编程.msi",
+      "signing": "建议进行代码签名以通过Windows SmartScreen检测"
+    }
+  },
+  "compatibilityMatrix": {
+    "shared_code": ["src/core/", "src/services/", "src/config/", "src/utils/"],
+    "web_only": ["src/hooks/ (部分依赖浏览器API的功能)"],
+    "desktop_only": ["src-tauri/", "native features"],
+    "adaptation_required": ["localStorage -> 通过Tauri IPC桥接到Rust存储"]
+  },
+  "performanceOptimization": {
+    "desktop": {
+      "startup_time_target": "≤ 2s 冷启动",
+      "memory_target": "≤ 150MB 运行时",
+      "bundle_size_target": "≤ 30MB 安装包"
+    },
+    "strategies": [
+      "使用Rust进行计算密集型操作",
+      "AI请求通过Rust代理层实现请求合并与去重",
+      "Web Workers处理大量代码解析渲染",
+      "虚拟滚动处理长日志列表"
+    ]
+  },
+  "testingStrategy": {
+    "web": ["Vite dev server", "React Testing Library", "单元测试 (Jest/Vitest)"],
+    "desktop": ["Tauri dev模式", "Rust单元测试", "E2E测试 (Playwright/WebDriver)"]
+  },
+  "migrationPath": {
+    "step1": "Web应用核心功能开发完成",
+    "step2": "抽象桌面端特有功能接口",
+    "step3": "搭建Tauri/Electron项目结构",
+    "step4": "实现IPC通信桥接",
+    "step5": "实现本地存储与缓存",
+    "step6": "集成桌面端特有功能",
+    "step7": "打包测试与签名发布"
+  }
+}
